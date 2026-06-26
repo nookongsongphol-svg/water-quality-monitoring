@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Water Quality Daily Monitoring Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', Tahoma, sans-serif; background: #f0f4f8; color: #2d3748; }
+  header { background: linear-gradient(135deg, #1a365d, #2b6cb0); color: white; padding: 20px 30px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 2px 8px rgba(0,0,0,0.3); }
+  header h1 { font-size: 1.6rem; font-weight: 700; }
+  header .date { font-size: 0.9rem; opacity: 0.85; margin-top: 4px; }
+  .container { max-width: 1400px; margin: 0 auto; padding: 20px; }
+  
+  /* Summary Cards */
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; margin-bottom: 24px; }
+  .card { background: white; border-radius: 12px; padding: 16px; text-align: center; box-shadow: 0 2px 6px rgba(0,0,0,0.08); border-top: 4px solid #ccc; }
+  .card.blue { border-top-color: #3182ce; }
+  .card.green { border-top-color: #38a169; }
+  .card.red { border-top-color: #e53e3e; }
+  .card.orange { border-top-color: #dd6b20; }
+  .card.purple { border-top-color: #805ad5; }
+  .card-value { font-size: 2rem; font-weight: 800; margin: 4px 0; }
+  .card-label { font-size: 0.78rem; color: #718096; }
+  .card.blue .card-value { color: #3182ce; }
+  .card.green .card-value { color: #38a169; }
+  .card.red .card-value { color: #e53e3e; }
+  .card.orange .card-value { color: #dd6b20; }
+  .card.purple .card-value { color: #805ad5; }
+
+  /* Filters */
+  .filters { background: white; border-radius: 12px; padding: 16px 20px; margin-bottom: 24px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); display: flex; gap: 16px; flex-wrap: wrap; align-items: center; }
+  .filters label { font-size: 0.85rem; font-weight: 600; color: #4a5568; }
+  .filters select { border: 1px solid #cbd5e0; border-radius: 8px; padding: 6px 12px; font-size: 0.85rem; background: white; cursor: pointer; }
+  .filters button { background: #3182ce; color: white; border: none; border-radius: 8px; padding: 7px 18px; font-size: 0.85rem; cursor: pointer; font-weight: 600; }
+  .filters button:hover { background: #2b6cb0; }
+  .reset-btn { background: #718096 !important; }
+
+  /* Charts */
+  .charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 24px; }
+  .chart-card { background: white; border-radius: 12px; padding: 18px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); }
+  .chart-card.wide { grid-column: 1 / -1; }
+  .chart-card h3 { font-size: 0.95rem; font-weight: 700; color: #2d3748; margin-bottom: 12px; border-bottom: 2px solid #e2e8f0; padding-bottom: 8px; }
+  canvas { max-height: 280px; }
+
+  /* Table */
+  .table-section { background: white; border-radius: 12px; padding: 18px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); margin-bottom: 24px; overflow-x: auto; }
+  .table-section h3 { font-size: 0.95rem; font-weight: 700; color: #2d3748; margin-bottom: 12px; border-bottom: 2px solid #e2e8f0; padding-bottom: 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+  th { background: #2b6cb0; color: white; padding: 10px 8px; text-align: center; font-weight: 600; white-space: nowrap; }
+  td { padding: 8px; text-align: center; border-bottom: 1px solid #e2e8f0; }
+  tr:hover td { background: #ebf8ff; }
+  .badge { display: inline-block; padding: 3px 10px; border-radius: 20px; font-size: 0.75rem; font-weight: 700; }
+  .pass { background: #c6f6d5; color: #276749; }
+  .fail { background: #fed7d7; color: #c53030; }
+  .na { background: #e2e8f0; color: #718096; }
+  .val-fail { color: #e53e3e; font-weight: 700; }
+  .val-pass { color: #2d3748; }
+  #record-count { font-size: 0.82rem; color: #718096; margin-bottom: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>🌊 Water Quality Daily Monitoring Dashboard</h1>
+    <div class="date" id="header-date"></div>
+  </div>
+  <div style="font-size:0.85rem;opacity:0.8;text-align:right">
+    <div>ระบบติดตามคุณภาพน้ำประจำวัน</div>
+    <div>pH: 6–8 | Hardness: &lt;200 | TDS: &lt;500</div>
+  </div>
+</header>
+
+<div class="container">
+  <!-- Summary Cards -->
+  <div class="cards" id="cards"></div>
+
+  <!-- Filters -->
+  <div class="filters">
+    <label>🏭 บริษัท:</label>
+    <select id="filter-company"><option value="">ทั้งหมด</option></select>
+    <label>🏢 แผนก:</label>
+    <select id="filter-dept"><option value="">ทั้งหมด</option></select>
+    <label>💧 ประเภทน้ำ:</label>
+    <select id="filter-desc"><option value="">ทั้งหมด</option></select>
+    <button onclick="applyFilters()">🔍 กรอง</button>
+    <button class="reset-btn" onclick="resetFilters()">↺ รีเซ็ต</button>
+    <span id="record-count" style="margin-left:auto"></span>
+  </div>
+
+  <!-- Charts Row 1: Line charts (full width) -->
+  <div class="charts-grid">
+    <div class="chart-card wide">
+      <h3>📈 ค่า pH ตามวันที่ (เกณฑ์: 6–8)</h3>
+      <canvas id="phChart"></canvas>
+    </div>
+    <div class="chart-card">
+      <h3>📊 ค่า TDS ตามรายการ (เกณฑ์: &lt;500 mg/L)</h3>
+      <canvas id="tdsChart"></canvas>
+    </div>
+    <div class="chart-card">
+      <h3>📊 ค่า Hardness ตามรายการ (เกณฑ์: &lt;200 mg/L)</h3>
+      <canvas id="hardChart"></canvas>
+    </div>
+    <div class="chart-card">
+      <h3>🍩 สัดส่วนตามบริษัท</h3>
+      <canvas id="companyChart" style="max-height:220px"></canvas>
+    </div>
+    <div class="chart-card">
+      <h3>🍩 สัดส่วน pH ผ่าน/ไม่ผ่าน/ไม่มีข้อมูล</h3>
+      <canvas id="phDonutChart" style="max-height:220px"></canvas>
+    </div>
+  </div>
+
+  <!-- Data Table -->
+  <div class="table-section">
+    <h3>📋 ตารางข้อมูลทั้งหมด</h3>
+    <div id="record-count-table"></div>
+    <table id="data-table">
+      <thead>
+        <tr>
+          <th>วันที่</th>
+          <th>บริษัท</th>
+          <th>แผนก</th>
+          <th>จุดตรวจ</th>
+          <th>ประเภทน้ำ</th>
+          <th>pH (6–8)</th>
+          <th>สถานะ pH</th>
+          <th>Hardness (&lt;200)</th>
+          <th>สถานะ Hardness</th>
+          <th>TDS (&lt;500)</th>
+          <th>สถานะ TDS</th>
+          <th>ผู้บันทึก</th>
+        </tr>
+      </thead>
+      <tbody id="table-body"></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+const RAW_DATA = [{"date": "2026-05-20", "company": "CROWN", "dept": "Rework", "point": "ถังที่1", "desc": "น้ำกรอง", "ph": null, "hardness": null, "tds": 400.0, "recorder": "โบว์"}, {"date": "2026-05-21", "company": "CPC", "dept": "QC", "point": "ไลน์ 1", "desc": "น้ำกรอง", "ph": 7.7, "hardness": 0.0, "tds": 427.0, "recorder": "มิก"}, {"date": "2026-05-06", "company": "CPC", "dept": "QC", "point": "ไลน์ 1", "desc": "น้ำกรอง", "ph": 7.6, "hardness": 10.0, "tds": 434.0, "recorder": "มิก"}, {"date": "2026-05-08", "company": "CPC", "dept": "QC", "point": "ไลน์ 1", "desc": "น้ำกรอง", "ph": 8.0, "hardness": 5.0, "tds": 437.0, "recorder": "มิก"}, {"date": "2026-05-11", "company": "CPC", "dept": "QC", "point": "ไลน์ 1", "desc": "น้ำกรอง", "ph": 7.9, "hardness": 5.0, "tds": 432.0, "recorder": "มิก"}, {"date": "2026-05-13", "company": "CPC", "dept": "QC", "point": "ไลน์ 1", "desc": "น้ำกรอง", "ph": 7.6, "hardness": 0.0, "tds": 431.0, "recorder": "มิก"}, {"date": "2026-05-15", "company": "CPC", "dept": "QC", "point": "ไลน์ 1", "desc": "น้ำกรอง", "ph": 7.7, "hardness": 0.0, "tds": 428.0, "recorder": "มิก"}, {"date": "2026-05-18", "company": "CPC", "dept": "QC", "point": "ไลน์ 1", "desc": "น้ำกรอง", "ph": 7.7, "hardness": 0.0, "tds": 425.0, "recorder": "มิก"}, {"date": "2026-05-19", "company": "CPC", "dept": "QC", "point": "ไลน์ 1", "desc": "น้ำกรอง", "ph": 7.7, "hardness": 10.0, "tds": 422.0, "recorder": "มิก"}, {"date": "2026-05-21", "company": "CPC", "dept": "Production", "point": "บอลมิล", "desc": "น้ำกรอง", "ph": 7.8, "hardness": 230.0, "tds": 399.0, "recorder": "ต้น"}, {"date": "2026-05-22", "company": "CPC", "dept": "QC", "point": "บอลมิล", "desc": "น้ำกรอง", "ph": 7.7, "hardness": 220.0, "tds": 394.0, "recorder": "กวาง"}, {"date": "2026-05-22", "company": "CPC", "dept": "QC", "point": "ศูนย์เตรียมน้ำดิน", "desc": "น้ำกรอง", "ph": 7.6, "hardness": 220.0, "tds": 396.0, "recorder": "กวาง"}, {"date": "2026-05-23", "company": "CPC", "dept": "QC", "point": "ศูนย์เตรียมน้ำดิน", "desc": "น้ำกรอง", "ph": 7.8, "hardness": 170.0, "tds": 395.0, "recorder": "กวาง"}, {"date": "2026-05-23", "company": "CPC", "dept": "QC", "point": "บอลมิล", "desc": "น้ำกรอง", "ph": 7.9, "hardness": 140.0, "tds": 404.0, "recorder": "กวาง"}, {"date": "2026-05-26", "company": "CPC", "dept": "QC", "point": "ศูนย์เตรียมน้ำดิน", "desc": "น้ำกรอง", "ph": 7.9, "hardness": 240.0, "tds": 393.0, "recorder": "กวาง"}, {"date": "2026-05-26", "company": "CPC", "dept": "QC", "point": "บอลมิล", "desc": "น้ำกรอง", "ph": 7.3, "hardness": 180.0, "tds": 402.0, "recorder": "กวาง"}, {"date": "2026-05-27", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "แท๊งก์น้ำบาดาล", "desc": "น้ำบาดาล", "ph": null, "hardness": null, "tds": 454.0, "recorder": "วิก"}, {"date": "2026-05-27", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "โรงกรองน้ำ", "desc": "น้ำกรอง", "ph": null, "hardness": null, "tds": 420.0, "recorder": "วิก"}, {"date": "2026-05-27", "company": "MAN", "dept": "ตีน้ำดิน rework", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": null, "hardness": null, "tds": 443.0, "recorder": "วิก"}, {"date": "2026-05-27", "company": "MAN", "dept": "ผลิตโมล", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": null, "hardness": null, "tds": 444.0, "recorder": "วิก"}, {"date": "2026-05-27", "company": "MAN", "dept": "QC ผลิตน้ำเคลือบ", "point": "แท๊งก์น้ำ", "desc": "น้ำ RO", "ph": null, "hardness": null, "tds": 110.0, "recorder": "วิก"}, {"date": "2026-05-27", "company": "CPC", "dept": "QC", "point": "ศูนย์เตรียมน้ำดิน", "desc": "น้ำกรอง", "ph": 7.9, "hardness": 160.0, "tds": 392.0, "recorder": "กวาง"}, {"date": "2026-05-27", "company": "CPC", "dept": "QC", "point": "บอลมิล", "desc": "น้ำกรอง", "ph": 7.9, "hardness": 160.0, "tds": 393.0, "recorder": "กวาง"}, {"date": "2026-05-28", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "แท๊งก์น้ำบาดาล", "desc": "น้ำบาดาล", "ph": 7.2, "hardness": null, "tds": 458.0, "recorder": "วิก"}, {"date": "2026-05-28", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "โรงกรองน้ำ", "desc": "น้ำกรอง", "ph": 6.6, "hardness": null, "tds": 447.0, "recorder": "วิก"}, {"date": "2026-05-28", "company": "MAN", "dept": "ตีน้ำดิน rework", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.3, "hardness": null, "tds": 433.0, "recorder": "วิก"}, {"date": "2026-05-28", "company": "MAN", "dept": "ผลิตโมล", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.6, "hardness": null, "tds": 443.0, "recorder": "วิก"}, {"date": "2026-05-28", "company": "MAN", "dept": "QC ผลิตน้ำเคลือบ", "point": "แท๊งก์น้ำ", "desc": "น้ำ RO", "ph": 7.6, "hardness": null, "tds": 73.0, "recorder": "วิก"}, {"date": "2026-05-28", "company": "CPC", "dept": "QC", "point": "ศูนย์เตรียมน้ำดิน", "desc": "น้ำกรอง", "ph": 7.7, "hardness": 140.0, "tds": 411.0, "recorder": "กวาง"}, {"date": "2026-05-28", "company": "CPC", "dept": "QC", "point": "บอลมิล", "desc": "น้ำกรอง", "ph": 7.8, "hardness": 140.0, "tds": 405.0, "recorder": "กวาง"}, {"date": "2026-05-29", "company": "CPC", "dept": "QC", "point": "ศูนย์เตรียมน้ำดิน", "desc": "น้ำกรอง", "ph": 8.1, "hardness": 170.0, "tds": 404.0, "recorder": "กวาง"}, {"date": "2026-05-29", "company": "CPC", "dept": "QC", "point": "บอลมิล", "desc": "น้ำกรอง", "ph": 8.0, "hardness": 150.0, "tds": 406.0, "recorder": "กวาง"}, {"date": "2026-05-29", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "แท๊งก์น้ำบาดาล", "desc": "น้ำบาดาล", "ph": 6.7, "hardness": null, "tds": 444.0, "recorder": "วิก"}, {"date": "2026-05-29", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "โรงกรองน้ำ", "desc": "น้ำกรอง", "ph": 6.9, "hardness": null, "tds": 449.0, "recorder": "วิก"}, {"date": "2026-05-29", "company": "MAN", "dept": "ตีน้ำดิน rework", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.2, "hardness": null, "tds": 437.0, "recorder": "วิก"}, {"date": "2026-05-29", "company": "MAN", "dept": "ผลิตโมล", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.5, "hardness": null, "tds": 445.0, "recorder": "วิก"}, {"date": "2026-05-30", "company": "CPC", "dept": "QC", "point": "ศูนย์เตรียมน้ำดิน", "desc": "น้ำกรอง", "ph": 7.9, "hardness": 160.0, "tds": 399.0, "recorder": "กวาง"}, {"date": "2026-05-30", "company": "CPC", "dept": "QC", "point": "บอลมิล", "desc": "น้ำกรอง", "ph": 7.3, "hardness": 110.0, "tds": 400.0, "recorder": "กวาง"}, {"date": "2026-05-30", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "แท๊งก์น้ำบาดาล", "desc": "น้ำบาดาล", "ph": 7.1, "hardness": null, "tds": 453.0, "recorder": "วิก"}, {"date": "2026-05-30", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "โรงน้ำกรอง", "desc": "น้ำกรอง", "ph": 7.0, "hardness": null, "tds": 449.0, "recorder": "วิก"}, {"date": "2026-05-30", "company": "MAN", "dept": "ตีน้ำดิน rework", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.1, "hardness": null, "tds": 440.0, "recorder": "วิก"}, {"date": "2026-05-30", "company": "MAN", "dept": "ผลิตโมล", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.0, "hardness": null, "tds": 445.0, "recorder": "วิก"}, {"date": "2026-05-30", "company": "MAN", "dept": "ผลิตเคลือบ", "point": "แท๊งก์น้ำ", "desc": "น้ำ RO", "ph": 6.8, "hardness": null, "tds": 192.0, "recorder": "วิก"}, {"date": "2026-05-30", "company": "MAN", "dept": "ผลิตเคลือบ", "point": "ปลายท่อส่ง", "desc": "น้ำ RO", "ph": 7.2, "hardness": null, "tds": 25.0, "recorder": "วิก"}, {"date": "2026-05-30", "company": "CROWN", "dept": "ชุบเคลือบ", "point": "ถังน้ำจุดที่ 3", "desc": "", "ph": 7.34, "hardness": null, "tds": 61.0, "recorder": "ธี"}, {"date": "2026-05-30", "company": "CROWN", "dept": "ชุบเคลือบ", "point": "น้ำก๊อก", "desc": "น้ำบาดาล", "ph": 5.96, "hardness": null, "tds": 648.0, "recorder": "ธี"}, {"date": "2026-05-30", "company": "CROWN", "dept": "Rework", "point": "ก๊อกน้ำบาดาล", "desc": "น้ำบาดาล", "ph": 6.31, "hardness": null, "tds": 764.0, "recorder": "ธี"}, {"date": "2026-05-30", "company": "CROWN", "dept": "Rework", "point": "ท่อน้ำกรอง", "desc": "น้ำกรอง", "ph": 6.81, "hardness": null, "tds": 657.0, "recorder": "ธี"}, {"date": "2026-05-30", "company": "CROWN", "dept": "แม่พิม", "point": "น้ำกลอง", "desc": "น้ำกรอง", "ph": 7.04, "hardness": null, "tds": 640.0, "recorder": "ธี"}, {"date": "2026-05-30", "company": "CROWN", "dept": "แม่พิม", "point": "น้ำกอก", "desc": "น้ำบาดาล", "ph": 6.36, "hardness": null, "tds": 790.0, "recorder": "ธี"}, {"date": "2026-06-01", "company": "CROWN", "dept": "น้ำTest CT", "point": "", "desc": "น้ำกรอง", "ph": 6.55, "hardness": null, "tds": 434.0, "recorder": "โบว์"}, {"date": "2026-06-01", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "แท๊งก์น้ำบาดาล", "desc": "น้ำบาดาล", "ph": 6.8, "hardness": null, "tds": 447.0, "recorder": "วิก"}, {"date": "2026-06-01", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "โรงกรองน้ำ", "desc": "น้ำกรอง", "ph": 7.3, "hardness": null, "tds": 464.0, "recorder": "วิก"}, {"date": "2026-06-01", "company": "MAN", "dept": "ตีน้ำดิน rework", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.5, "hardness": null, "tds": 454.0, "recorder": "วิก"}, {"date": "2026-06-01", "company": "MAN", "dept": "ผลิตโมล", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.8, "hardness": null, "tds": 426.0, "recorder": "วิก"}, {"date": "2026-06-01", "company": "CROWN", "dept": "LAB", "point": "ก๊อกน้ำ", "desc": "", "ph": 6.5, "hardness": null, "tds": 603.0, "recorder": "ธี"}, {"date": "2026-06-01", "company": "CROWN", "dept": "LAB", "point": "ก๊อกน้ำในห้องแลป test", "desc": "น้ำ RO", "ph": 6.6, "hardness": null, "tds": 64.0, "recorder": "ธี"}, {"date": "2026-06-01", "company": "CROWN", "dept": "เตรียมวัตถุดิบ", "point": "ก๊อกน้ำบาดาล", "desc": "น้ำบาดาล", "ph": 6.2, "hardness": null, "tds": 647.0, "recorder": "ธี"}, {"date": "2026-06-01", "company": "CROWN", "dept": "เตรียมวัตถุดิบ", "point": "ก๊อกน้ำRO", "desc": "น้ำ RO", "ph": 5.8, "hardness": null, "tds": 24.0, "recorder": "ธี"}, {"date": "2026-06-01", "company": "MAN", "dept": "ผลิตเคลือบ", "point": "แท๊งก์น้ำ", "desc": "น้ำ RO", "ph": 7.0, "hardness": null, "tds": 198.0, "recorder": "วิก"}, {"date": "2026-06-01", "company": "MAN", "dept": "ผลิตเคลือบ", "point": "ปลายท่อส่ง", "desc": "น้ำ RO", "ph": 7.8, "hardness": null, "tds": 28.0, "recorder": "วิก"}, {"date": "2026-06-01", "company": "CROWN", "dept": "วัตถุดิบผลิตเคลือบ", "point": "ถังน้ำที่5", "desc": "น้ำ RO", "ph": 6.48, "hardness": null, "tds": 31.0, "recorder": "ธี"}, {"date": "2026-06-01", "company": "CROWN", "dept": "วัตถุดิบผลิตเคลือบ", "point": "น้ำก๊อก", "desc": "", "ph": 6.19, "hardness": null, "tds": 628.0, "recorder": "ธี"}, {"date": "2026-06-01", "company": "CROWN", "dept": "Inglaze", "point": "ก๊อกน้ำในสายพาน", "desc": "", "ph": 6.43, "hardness": null, "tds": 26.0, "recorder": "ธี"}, {"date": "2026-06-02", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "แท๊งก์น้ำบาดาล", "desc": "น้ำบาดาล", "ph": 6.8, "hardness": null, "tds": 446.0, "recorder": "วิก"}, {"date": "2026-06-02", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "โรงกรองน้ำ", "desc": "น้ำกรอง", "ph": 7.2, "hardness": null, "tds": 451.0, "recorder": "วิก"}, {"date": "2026-06-02", "company": "MAN", "dept": "ตีน้ำดิน rework", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.5, "hardness": null, "tds": 450.0, "recorder": "วิก"}, {"date": "2026-06-02", "company": "MAN", "dept": "ผลิตโมล", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.7, "hardness": null, "tds": 496.0, "recorder": "วิก"}, {"date": "2026-06-04", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "แท๊งก์น้ำบาดาล", "desc": "น้ำบาดาล", "ph": 6.7, "hardness": 300.0, "tds": 451.0, "recorder": "วิก"}, {"date": "2026-06-04", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "โรงกรองน้ำ", "desc": "น้ำกรอง", "ph": 7.4, "hardness": 5.0, "tds": 435.0, "recorder": "วิก"}, {"date": "2026-06-04", "company": "MAN", "dept": "ตีน้ำดิน rework", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.2, "hardness": null, "tds": 466.0, "recorder": "วิก"}, {"date": "2026-06-04", "company": "MAN", "dept": "ผลิตโมล", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.7, "hardness": null, "tds": 410.0, "recorder": "วิก"}, {"date": "2026-06-04", "company": "CPC", "dept": "QC", "point": "ศูนย์เตรียมน้ำดิน", "desc": "น้ำกรอง", "ph": 7.8, "hardness": 90.0, "tds": 404.0, "recorder": "กวาง"}, {"date": "2026-06-04", "company": "CPC", "dept": "QC", "point": "บอลมิล", "desc": "น้ำกรอง", "ph": 7.8, "hardness": 90.0, "tds": 399.0, "recorder": "กวาง"}, {"date": "2026-06-04", "company": "CROWN", "dept": "Onglaze", "point": "น้ำในสายพานติดรูปลอก", "desc": "น้ำ RO", "ph": 6.68, "hardness": 5.0, "tds": 22.0, "recorder": "ธี"}, {"date": "2026-06-04", "company": "CROWN", "dept": "Onglaze", "point": "น้ำก๊อก", "desc": "น้ำบาดาล", "ph": 6.83, "hardness": 300.0, "tds": 559.0, "recorder": "ธี"}, {"date": "2026-06-05", "company": "MAN", "dept": "ตีน้ำดิน rework", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.4, "hardness": null, "tds": 466.0, "recorder": "วิก"}, {"date": "2026-06-05", "company": "MAN", "dept": "ผลิตเคลือบ", "point": "แท๊งก์น้ำ", "desc": "น้ำ RO", "ph": 7.5, "hardness": null, "tds": 18.0, "recorder": "วิก"}, {"date": "2026-06-05", "company": "MAN", "dept": "ห้อง QC", "point": "ปลายท่อ RO", "desc": "น้ำ RO", "ph": 7.3, "hardness": null, "tds": 15.0, "recorder": "วิก"}, {"date": "2026-06-05", "company": "MAN", "dept": "ผลิตโมล", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.8, "hardness": null, "tds": 407.0, "recorder": "วิก"}, {"date": "2026-06-05", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "แท๊งก์น้ำบาดาล", "desc": "น้ำบาดาล", "ph": 6.9, "hardness": null, "tds": 459.0, "recorder": "วิก"}, {"date": "2026-06-05", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "โรงกรองน้ำ", "desc": "น้ำกรอง", "ph": 7.5, "hardness": null, "tds": 445.0, "recorder": "วิก"}, {"date": "2026-06-05", "company": "CPC", "dept": "QC", "point": "ศูนย์เตรียมน้ำดิน", "desc": "น้ำกรอง", "ph": 8.0, "hardness": 110.0, "tds": 394.0, "recorder": "กวาง"}, {"date": "2026-06-05", "company": "CPC", "dept": "QC", "point": "บอลมิล", "desc": "น้ำกรอง", "ph": 7.5, "hardness": 170.0, "tds": 389.0, "recorder": "กวาง"}, {"date": "2026-06-05", "company": "CROWN", "dept": "2tone", "point": "น้ำก๊อก", "desc": "น้ำบาดาล", "ph": 6.76, "hardness": 300.0, "tds": 670.0, "recorder": "ธี"}, {"date": "2026-06-05", "company": "CROWN", "dept": "เตรียมน้ำดินโรง 2", "point": "ก๊อกน้ำสำหรับตีดิน", "desc": "น้ำ RO", "ph": 6.52, "hardness": 100.0, "tds": 58.0, "recorder": "ธี"}, {"date": "2026-06-06", "company": "MAN", "dept": "ผลิตเคลือบ", "point": "แท๊งก์น้ำ", "desc": "น้ำ RO", "ph": 6.9, "hardness": null, "tds": 16.0, "recorder": "วิก"}, {"date": "2026-06-06", "company": "MAN", "dept": "ห้อง QC", "point": "ปลายท่อ RO", "desc": "น้ำ RO", "ph": 7.3, "hardness": null, "tds": 14.0, "recorder": "วิก"}, {"date": "2026-06-06", "company": "MAN", "dept": "ตีน้ำดิน rework", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.3, "hardness": null, "tds": 448.0, "recorder": "วิก"}, {"date": "2026-06-06", "company": "MAN", "dept": "ผลิตโมล", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.9, "hardness": null, "tds": 439.0, "recorder": "วิก"}, {"date": "2026-06-06", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "แท๊งก์น้ำบาดาล", "desc": "น้ำบาดาล", "ph": 7.1, "hardness": null, "tds": 450.0, "recorder": "วิก"}, {"date": "2026-06-06", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "โรงกรองน้ำ", "desc": "น้ำกรอง", "ph": 7.3, "hardness": 5.0, "tds": 457.0, "recorder": "วิก"}, {"date": "2026-06-06", "company": "CPC", "dept": "QC", "point": "บอลมิล", "desc": "น้ำกรอง", "ph": 8.0, "hardness": 180.0, "tds": 378.0, "recorder": "กวาง"}, {"date": "2026-06-06", "company": "CROWN", "dept": "ซ่อมโป้วดินดำ", "point": "น้ำก๊อก", "desc": "น้ำบาดาล", "ph": 6.82, "hardness": 300.0, "tds": 630.0, "recorder": "หนึ่ง"}, {"date": "2026-06-08", "company": "MAN", "dept": "ผลิตโมล", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.8, "hardness": null, "tds": 448.0, "recorder": "วิก"}, {"date": "2026-06-08", "company": "MAN", "dept": "ผลิตเคลือบ", "point": "แท๊งก์น้ำ", "desc": "น้ำ RO", "ph": 7.7, "hardness": null, "tds": 16.0, "recorder": "วิก"}, {"date": "2026-06-08", "company": "MAN", "dept": "ห้อง QC", "point": "ปลายท่อ RO", "desc": "น้ำ RO", "ph": 7.5, "hardness": null, "tds": 16.0, "recorder": "วิก"}, {"date": "2026-06-08", "company": "MAN", "dept": "ตีน้ำดิน rework", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.2, "hardness": null, "tds": 439.0, "recorder": "วิก"}, {"date": "2026-06-08", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "แท๊งก์น้ำบาดาล", "desc": "น้ำบาดาล", "ph": 7.2, "hardness": null, "tds": 483.0, "recorder": "วิก"}, {"date": "2026-06-08", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "โรงกรองน้ำ", "desc": "น้ำกรอง", "ph": 7.3, "hardness": 5.0, "tds": 452.0, "recorder": "วิก"}, {"date": "2026-06-08", "company": "CROWN", "dept": "นวดดิน โรง1", "point": "น้ำก๊อก", "desc": "น้ำบาดาล", "ph": 6.8, "hardness": 300.0, "tds": 590.0, "recorder": "ธี"}, {"date": "2026-06-08", "company": "CROWN", "dept": "นวดดินโรง2", "point": "น้ำก๊อก", "desc": "น้ำบาดาล", "ph": 7.15, "hardness": 300.0, "tds": 650.0, "recorder": "ธี"}, {"date": "2026-06-09", "company": "MAN", "dept": "ผลิตเคลือบ", "point": "แท็งก์น้ำ", "desc": "น้ำ RO", "ph": 6.7, "hardness": null, "tds": 15.0, "recorder": "วิก"}, {"date": "2026-06-09", "company": "MAN", "dept": "ห้อง QC", "point": "ปลายท่อ RO", "desc": "น้ำ RO", "ph": 7.2, "hardness": null, "tds": 17.0, "recorder": "วิก"}, {"date": "2026-06-09", "company": "MAN", "dept": "ตีน้ำดิน rework", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.2, "hardness": null, "tds": 445.0, "recorder": "วิก"}, {"date": "2026-06-09", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "แท๊งก์น้ำบาดาล", "desc": "น้ำบาดาล", "ph": 7.1, "hardness": null, "tds": 470.0, "recorder": "วิก"}, {"date": "2026-06-09", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "โรงกรองน้ำ", "desc": "น้ำกรอง", "ph": 7.3, "hardness": null, "tds": 468.0, "recorder": "วิก"}, {"date": "2026-06-09", "company": "MAN", "dept": "ผลิตโมล", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.8, "hardness": null, "tds": 433.0, "recorder": "วิก"}, {"date": "2026-06-09", "company": "CPC", "dept": "QC", "point": "ศูนย์เตรียมน้ำดิน", "desc": "น้ำกรอง", "ph": 8.0, "hardness": 150.0, "tds": 384.0, "recorder": "กวาง"}, {"date": "2026-06-09", "company": "CPC", "dept": "QC", "point": "บอลมิล", "desc": "น้ำกรอง", "ph": 8.0, "hardness": 160.0, "tds": 387.0, "recorder": "กวาง"}, {"date": "2026-06-09", "company": "CROWN", "dept": "หยอดน้ำดินโรง 1", "point": "ถังน้ำ RO", "desc": "น้ำ RO", "ph": 7.65, "hardness": 5.0, "tds": 79.0, "recorder": "ธี"}, {"date": "2026-06-09", "company": "CROWN", "dept": "หยอดน้ำดินโรง 1", "point": "น้ำก๊อก", "desc": "น้ำบาดาล", "ph": 6.72, "hardness": 300.0, "tds": 538.0, "recorder": "ธี"}, {"date": "2026-06-10", "company": "MAN", "dept": "ตีน้ำดิน rework", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.0, "hardness": null, "tds": 439.0, "recorder": "วิก"}, {"date": "2026-06-10", "company": "MAN", "dept": "ผลิตเคลือบ", "point": "แท๊งก์น้ำ", "desc": "น้ำ RO", "ph": 6.7, "hardness": null, "tds": 14.0, "recorder": "วิก"}, {"date": "2026-06-10", "company": "MAN", "dept": "ห้อง QC", "point": "ปลายท่อ RO", "desc": "น้ำ RO", "ph": 6.8, "hardness": null, "tds": 15.0, "recorder": "วิก"}, {"date": "2026-06-10", "company": "MAN", "dept": "ผลิตโมล", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.8, "hardness": null, "tds": 412.0, "recorder": "วิก"}, {"date": "2026-06-10", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "แท๊งก์น้ำบาดาล", "desc": "น้ำบาดาล", "ph": 7.0, "hardness": 300.0, "tds": 464.0, "recorder": "วิก"}, {"date": "2026-06-10", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "โรงกรองน้ำ", "desc": "น้ำกรอง", "ph": 7.3, "hardness": 5.0, "tds": 462.0, "recorder": "วิก"}, {"date": "2026-06-10", "company": "CROWN", "dept": "ขึ้นรูปดินขาว เครื่อง 9T", "point": "น้ำก๊อก", "desc": "น้ำบาดาล", "ph": 6.76, "hardness": 300.0, "tds": 570.0, "recorder": "ธี"}, {"date": "2026-06-10", "company": "CROWN", "dept": "เครื่องขึ้นรูปJIGM.03", "point": "น้ำก๊อก", "desc": "น้ำบาดาล", "ph": 6.69, "hardness": 300.0, "tds": 598.0, "recorder": "ธี"}, {"date": "2026-06-10", "company": "CPC", "dept": "QC", "point": "ศูนย์เตรียมน้ำดิน", "desc": "น้ำกรอง", "ph": 8.0, "hardness": 120.0, "tds": 398.0, "recorder": "กวาง"}, {"date": "2026-06-10", "company": "CPC", "dept": "QC", "point": "บอลมิล", "desc": "น้ำกรอง", "ph": 8.0, "hardness": 120.0, "tds": 398.0, "recorder": "กวาง"}, {"date": "2026-06-11", "company": "MAN", "dept": "ผลิตเคลือบ", "point": "แท๊งก์น้ำ", "desc": "น้ำ RO", "ph": 7.4, "hardness": null, "tds": 14.0, "recorder": "วิก"}, {"date": "2026-06-11", "company": "MAN", "dept": "ห้อง QC", "point": "ปลายท่อ RO", "desc": "น้ำ RO", "ph": 7.4, "hardness": null, "tds": 13.0, "recorder": "วิก"}, {"date": "2026-06-11", "company": "MAN", "dept": "ผลิตโมล", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.6, "hardness": null, "tds": 446.0, "recorder": "วิก"}, {"date": "2026-06-11", "company": "MAN", "dept": "ตีน้ำดิน rework", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.5, "hardness": null, "tds": 447.0, "recorder": "วิก"}, {"date": "2026-06-11", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "แท๊งก์น้ำบาดาล", "desc": "น้ำบาดาล", "ph": 7.0, "hardness": null, "tds": 474.0, "recorder": "วิก"}, {"date": "2026-06-11", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "โรงกรองน้ำ", "desc": "น้ำกรอง", "ph": 7.0, "hardness": null, "tds": 434.0, "recorder": "วิก"}, {"date": "2026-06-11", "company": "CPC", "dept": "QC", "point": "ศูนย์เตรียมน้ำดิน", "desc": "น้ำกรอง", "ph": 8.0, "hardness": 120.0, "tds": 391.0, "recorder": "กวาง"}, {"date": "2026-06-11", "company": "CPC", "dept": "QC", "point": "บอลมิล", "desc": "น้ำกรอง", "ph": 8.0, "hardness": 130.0, "tds": 392.0, "recorder": "กวาง"}, {"date": "2026-06-11", "company": "CROWN", "dept": "Rework", "point": "ถังน้ำกรอง", "desc": "น้ำกรอง", "ph": 7.67, "hardness": 100.0, "tds": 663.0, "recorder": "ธี"}, {"date": "2026-06-11", "company": "CROWN", "dept": "ซ้อมโป้วดินขาว", "point": "น้ำก๊อก", "desc": "น้ำบาดาล", "ph": 6.8, "hardness": 300.0, "tds": 587.0, "recorder": "ธี"}, {"date": "2026-06-12", "company": "MAN", "dept": "ตีน้ำดิน rework", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.4, "hardness": null, "tds": 422.0, "recorder": "วิก"}, {"date": "2026-06-12", "company": "MAN", "dept": "ผลิตโมล", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.6, "hardness": null, "tds": 446.0, "recorder": "วิก"}, {"date": "2026-06-12", "company": "MAN", "dept": "ผลิตเคลือบ", "point": "แท๊งก์น้ำ", "desc": "น้ำ RO", "ph": 6.5, "hardness": null, "tds": 14.0, "recorder": "วิก"}, {"date": "2026-06-12", "company": "MAN", "dept": "ห้อง QC", "point": "ปลายท่อ RO", "desc": "น้ำ RO", "ph": 7.0, "hardness": null, "tds": 11.0, "recorder": "วิก"}, {"date": "2026-06-12", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "แท๊งก์น้ำบาดาล", "desc": "น้ำบาดาล", "ph": 7.4, "hardness": null, "tds": 466.0, "recorder": "วิก"}, {"date": "2026-06-12", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "โรงกรองน้ำ", "desc": "น้ำกรอง", "ph": 7.0, "hardness": 5.0, "tds": 454.0, "recorder": "วิก"}, {"date": "2026-06-12", "company": "CROWN", "dept": "ขึ้นรูป 2T.", "point": "น้ำก๊อก", "desc": "น้ำบาดาล", "ph": 6.76, "hardness": 300.0, "tds": 569.0, "recorder": "ธี"}, {"date": "2026-06-12", "company": "CROWN", "dept": "ขัดเเต่งดินขาว", "point": "น้ำตก๊อก", "desc": "น้ำบาดาล", "ph": 6.55, "hardness": 300.0, "tds": 590.0, "recorder": "ธี"}, {"date": "2026-06-12", "company": "CROWN", "dept": "ชุบเคลือบsolid", "point": "น้ำก๊อก", "desc": "น้ำบาดาล", "ph": 6.49, "hardness": 300.0, "tds": 587.0, "recorder": "ธี"}, {"date": "2026-06-12", "company": "CPC", "dept": "QC", "point": "ศูนย์เตรียมน้ำดิน", "desc": "น้ำกรอง", "ph": 8.1, "hardness": 120.0, "tds": 388.0, "recorder": "กวาง"}, {"date": "2026-06-12", "company": "CPC", "dept": "QC", "point": "บอลมิล", "desc": "น้ำกรอง", "ph": 7.8, "hardness": 130.0, "tds": 400.0, "recorder": "กวาง"}, {"date": "2026-06-13", "company": "MAN", "dept": "ผลิตเคลือบ", "point": "แท๊งก์น้ำ", "desc": "น้ำ RO", "ph": 7.1, "hardness": null, "tds": 13.0, "recorder": "วิก"}, {"date": "2026-06-13", "company": "MAN", "dept": "ห้อง QC", "point": "ปลายท่อ RO", "desc": "น้ำ RO", "ph": 7.8, "hardness": null, "tds": 12.0, "recorder": "วิก"}, {"date": "2026-06-13", "company": "MAN", "dept": "ตีน้ำดิน rework", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.4, "hardness": null, "tds": 458.0, "recorder": "วิก"}, {"date": "2026-06-13", "company": "MAN", "dept": "ผลิตโมล", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.5, "hardness": null, "tds": 458.0, "recorder": "วิก"}, {"date": "2026-06-13", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "แท๊งก์น้ำบาดาล", "desc": "น้ำบาดาล", "ph": 7.6, "hardness": null, "tds": 449.0, "recorder": "วิก"}, {"date": "2026-06-13", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "โรงกรองน้ำ", "desc": "น้ำกรอง", "ph": 7.2, "hardness": null, "tds": 450.0, "recorder": "วิก"}, {"date": "2026-06-13", "company": "CROWN", "dept": "ขึ้นรูปดินดำเครื่อง 26", "point": "น้ำก๊อก", "desc": "น้ำบาดาล", "ph": 7.1, "hardness": 300.0, "tds": 765.0, "recorder": "ธี"}, {"date": "2026-06-13", "company": "CPC", "dept": "QC", "point": "ศูนย์เตรียมน้ำดิน", "desc": "น้ำกรอง", "ph": 8.0, "hardness": 120.0, "tds": 385.0, "recorder": "กวาง"}, {"date": "2026-06-13", "company": "CPC", "dept": "QC", "point": "บอลมิล", "desc": "น้ำกรอง", "ph": 8.2, "hardness": 150.0, "tds": 394.0, "recorder": "กวาง"}, {"date": "2026-06-13", "company": "CROWN", "dept": "ขึ้นรูปดินดำเครื่องjig m31", "point": "น้ำก๊อก", "desc": "น้ำบาดาล", "ph": 7.01, "hardness": 300.0, "tds": 727.0, "recorder": "ธี"}, {"date": "2026-06-15", "company": "MAN", "dept": "ห้อง QC", "point": "ปลายท่อ RO", "desc": "น้ำ RO", "ph": 7.6, "hardness": null, "tds": 8.0, "recorder": "วิก"}, {"date": "2026-06-15", "company": "MAN", "dept": "ผลิตเคลือบ", "point": "แท๊งก์น้ำ", "desc": "น้ำ RO", "ph": 7.8, "hardness": null, "tds": 15.0, "recorder": "วิก"}, {"date": "2026-06-15", "company": "MAN", "dept": "ตีน้ำดิน rework", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.5, "hardness": null, "tds": 438.0, "recorder": "วิก"}, {"date": "2026-06-15", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "แท๊งก์น้ำบาดาล", "desc": "น้ำบาดาล", "ph": 6.9, "hardness": null, "tds": 448.0, "recorder": "วิก"}, {"date": "2026-06-15", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "โรงกรองน้ำ", "desc": "น้ำกรอง", "ph": 7.0, "hardness": null, "tds": 456.0, "recorder": "วิก"}, {"date": "2026-06-15", "company": "CPC", "dept": "QC", "point": "ศูนย์เตรียมน้ำดิน", "desc": "น้ำกรอง", "ph": 8.0, "hardness": 150.0, "tds": 387.0, "recorder": "กวาง"}, {"date": "2026-06-15", "company": "CPC", "dept": "QC", "point": "บอลมิล", "desc": "น้ำกรอง", "ph": 7.9, "hardness": 150.0, "tds": 367.0, "recorder": "กวาง"}, {"date": "2026-06-15", "company": "CROWN", "dept": "ขึ้นรูปเครื่องจิ๊ก A B", "point": "น้ำก๊อก", "desc": "น้ำบาดาล", "ph": 6.91, "hardness": 300.0, "tds": 574.0, "recorder": "ธี"}, {"date": "2026-06-15", "company": "CROWN", "dept": "ขึ้นรูปเครื่องจิ๊ก 28", "point": "น้ำก๊อก", "desc": "น้ำบาดาล", "ph": 6.76, "hardness": 300.0, "tds": 569.0, "recorder": "ธี"}, {"date": "2026-06-16", "company": "MAN", "dept": "ผลิตเคลือบ", "point": "แท๊งก์น้ำ", "desc": "น้ำ RO", "ph": 7.2, "hardness": null, "tds": 14.0, "recorder": "วิก"}, {"date": "2026-06-16", "company": "MAN", "dept": "ห้อง QC", "point": "ปลายท่อ RO", "desc": "น้ำ RO", "ph": 7.2, "hardness": null, "tds": 10.0, "recorder": "วิก"}, {"date": "2026-06-16", "company": "MAN", "dept": "ตีน้ำดิน rework", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.2, "hardness": null, "tds": 450.0, "recorder": "วิก"}, {"date": "2026-06-16", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "แท๊งก์น้ำบาดาล", "desc": "น้ำบาดาล", "ph": 7.1, "hardness": null, "tds": 477.0, "recorder": "วิก"}, {"date": "2026-06-16", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "โรงกรองน้ำ", "desc": "น้ำกรอง", "ph": 7.5, "hardness": null, "tds": 468.0, "recorder": "วิก"}, {"date": "2026-06-16", "company": "MAN", "dept": "ผลิตโมล", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.7, "hardness": null, "tds": 434.0, "recorder": "วิก"}, {"date": "2026-06-16", "company": "CPC", "dept": "QC", "point": "ศูนย์เตรียมน้ำดิน", "desc": "น้ำกรอง", "ph": 8.1, "hardness": 140.0, "tds": 320.0, "recorder": "กวาง"}, {"date": "2026-06-16", "company": "CPC", "dept": "QC", "point": "บอลมิล", "desc": "น้ำกรอง", "ph": 8.1, "hardness": 150.0, "tds": 387.0, "recorder": "กวาง"}, {"date": "2026-06-16", "company": "CROWN", "dept": "ชุบเคลือบ Auto", "point": "ก๊อกน้ำ", "desc": "น้ำบาดาล", "ph": 7.06, "hardness": 300.0, "tds": 524.0, "recorder": "หนึ่ง"}, {"date": "2026-06-16", "company": "CROWN", "dept": "ห้องน้ำออฟฟิศ", "point": "ก๊อกน้ำ", "desc": "น้ำบาดาล", "ph": 6.72, "hardness": 300.0, "tds": 512.0, "recorder": "หนึ่ง"}, {"date": "2026-06-17", "company": "MAN", "dept": "ห้อง QC", "point": "ปลายท่อ RO", "desc": "น้ำ RO", "ph": 7.8, "hardness": null, "tds": 7.0, "recorder": "วิก"}, {"date": "2026-06-17", "company": "MAN", "dept": "ผลิตเตลือบ", "point": "แท๊งก์น้ำ", "desc": "น้ำ RO", "ph": 8.0, "hardness": null, "tds": 14.0, "recorder": "วิก"}, {"date": "2026-06-17", "company": "MAN", "dept": "ตีน้ำดิน rework", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.4, "hardness": null, "tds": 454.0, "recorder": "วิก"}, {"date": "2026-06-17", "company": "MAN", "dept": "ผลิตโมล", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.4, "hardness": null, "tds": 455.0, "recorder": "วิก"}, {"date": "2026-06-17", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "แท๊งก์น้ำบาดาล", "desc": "น้ำบาดาล", "ph": 7.1, "hardness": null, "tds": 471.0, "recorder": "วิก"}, {"date": "2026-06-17", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "โรงกรองน้ำ", "desc": "น้ำกรอง", "ph": 7.6, "hardness": 5.0, "tds": 530.0, "recorder": "วิก"}, {"date": "2026-06-17", "company": "CROWN", "dept": "ขึ้นรูปโรง 4", "point": "น้ำก๊อก", "desc": "น้ำบาดาล", "ph": 6.92, "hardness": 300.0, "tds": 467.0, "recorder": "ธี"}, {"date": "2026-06-17", "company": "CROWN", "dept": "ห้องน้ำโรง 4", "point": "ก๊อกน้ำ", "desc": "น้ำบาดาล", "ph": 6.84, "hardness": 300.0, "tds": 479.0, "recorder": "ธี"}, {"date": "2026-06-18", "company": "MAN", "dept": "ผลิตโมล", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.2, "hardness": 80.0, "tds": 473.0, "recorder": "วิก"}, {"date": "2026-06-18", "company": "MAN", "dept": "ผลิตเคลือบ", "point": "แท๊งก์น้ำ", "desc": "น้ำ RO", "ph": 6.5, "hardness": 10.0, "tds": 10.0, "recorder": "วิก"}, {"date": "2026-06-18", "company": "MAN", "dept": "ห้อง QC", "point": "ปลายท่อ RO", "desc": "น้ำ RO", "ph": 7.5, "hardness": 10.0, "tds": 7.0, "recorder": "วิก"}, {"date": "2026-06-18", "company": "MAN", "dept": "ตีน้ำดิน rework", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.5, "hardness": 5.0, "tds": 457.0, "recorder": "วิก"}, {"date": "2026-06-18", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "แท๊งก์น้ำบาดาล", "desc": "น้ำบาดาล", "ph": 6.9, "hardness": null, "tds": 468.0, "recorder": "วิก"}, {"date": "2026-06-18", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "โรงกรองน้ำ", "desc": "น้ำกรอง", "ph": 7.4, "hardness": 5.0, "tds": 460.0, "recorder": "วิก"}, {"date": "2026-06-18", "company": "CROWN", "dept": "ส่วนยอม", "point": "น้ำก๊อก", "desc": "น้ำบาดาล", "ph": 6.98, "hardness": 300.0, "tds": 492.0, "recorder": "ธี"}, {"date": "2026-06-18", "company": "CROWN", "dept": "คลังสินค้า", "point": "น้ำก๊อก", "desc": "น้ำบาดาล", "ph": 6.99, "hardness": 300.0, "tds": 529.0, "recorder": "ธี"}, {"date": "2026-06-17", "company": "CPC", "dept": "QC", "point": "ศูนย์เตรียมน้ำดิน", "desc": "น้ำกรอง", "ph": 8.2, "hardness": 150.0, "tds": 380.0, "recorder": "กวาง"}, {"date": "2026-06-17", "company": "CPC", "dept": "QC", "point": "บอลมิล", "desc": "น้ำกรอง", "ph": 8.1, "hardness": 140.0, "tds": 382.0, "recorder": "กวาง"}, {"date": "2026-06-18", "company": "CPC", "dept": "QC", "point": "ศูนย์เตรียมน้ำดิน", "desc": "น้ำกรอง", "ph": 8.1, "hardness": 140.0, "tds": 403.0, "recorder": "กวาง"}, {"date": "2026-06-18", "company": "CPC", "dept": "QC", "point": "บอลมิล", "desc": "น้ำกรอง", "ph": 8.0, "hardness": 210.0, "tds": 399.0, "recorder": "กวาง"}, {"date": "2026-06-19", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "แท๊งก์น้ำบาดาล", "desc": "น้ำบาดาล", "ph": 7.0, "hardness": null, "tds": 474.0, "recorder": "วิก"}, {"date": "2026-06-19", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "โรงกรองน้ำ", "desc": "น้ำกรอง", "ph": 7.3, "hardness": 5.0, "tds": 464.0, "recorder": "วิก"}, {"date": "2026-06-19", "company": "MAN", "dept": "ห้อง QC", "point": "ปลายท่อ RO", "desc": "น้ำ RO", "ph": 7.8, "hardness": 10.0, "tds": 10.0, "recorder": "เจมส์"}, {"date": "2026-06-19", "company": "MAN", "dept": "ผลิตเคลือบ", "point": "แท๊งก์น้ำ", "desc": "น้ำ RO", "ph": 7.8, "hardness": 10.0, "tds": 11.0, "recorder": "เจมส์"}, {"date": "2026-06-19", "company": "MAN", "dept": "ตีน้ำดิน rework", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.4, "hardness": 20.0, "tds": 458.0, "recorder": "เจมส์"}, {"date": "2026-06-19", "company": "MAN", "dept": "ผลิตโมล", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.9, "hardness": 70.0, "tds": 437.0, "recorder": "เจมส์"}, {"date": "2026-06-19", "company": "CPC", "dept": "QC", "point": "บ่อ 2", "desc": "น้ำกรอง", "ph": 8.2, "hardness": 140.0, "tds": 395.0, "recorder": "กวาง"}, {"date": "2026-06-19", "company": "CPC", "dept": "QC", "point": "บ่อ 3", "desc": "น้ำกรอง", "ph": 7.9, "hardness": 130.0, "tds": 388.0, "recorder": "กวาง"}, {"date": "2026-06-19", "company": "CROWN", "dept": "แพ็คกิ้ง", "point": "น้ำก๊อก", "desc": "น้ำบาดาล", "ph": 6.76, "hardness": 300.0, "tds": 566.0, "recorder": "ธี"}, {"date": "2026-06-19", "company": "CROWN", "dept": "เขียนสี", "point": "น้ำก๊อก", "desc": "น้ำบาดาล", "ph": 7.0, "hardness": 300.0, "tds": 648.0, "recorder": "ธี"}, {"date": "2026-06-20", "company": "MAN", "dept": "ห้อง QC", "point": "ปลายท่อ RO", "desc": "น้ำ RO", "ph": 7.4, "hardness": null, "tds": 8.0, "recorder": "วิก"}, {"date": "2026-06-20", "company": "MAN", "dept": "ผลิตเคลือบ", "point": "แท๊งก์น้ำ", "desc": "น้ำ RO", "ph": 7.5, "hardness": null, "tds": 10.0, "recorder": "วิก"}, {"date": "2026-06-20", "company": "MAN", "dept": "ตีน้ำดิน rework", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.3, "hardness": null, "tds": 458.0, "recorder": "วิก"}, {"date": "2026-06-20", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "แท๊งก์น้ำบาดาล", "desc": "น้ำบาดาล", "ph": 7.0, "hardness": null, "tds": 480.0, "recorder": "วิก"}, {"date": "2026-06-20", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "โรงกรอง", "desc": "น้ำกรอง", "ph": 7.1, "hardness": 5.0, "tds": 459.0, "recorder": "วิก"}, {"date": "2026-06-20", "company": "MAN", "dept": "ผลิตโมล", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.6, "hardness": null, "tds": 394.0, "recorder": "วิก"}, {"date": "2026-06-20", "company": "CPC", "dept": "QC", "point": "บ่อ 2", "desc": "น้ำกรอง", "ph": 8.0, "hardness": 130.0, "tds": 395.0, "recorder": "กวาง"}, {"date": "2026-06-20", "company": "CPC", "dept": "QC", "point": "บ่อ 3", "desc": "น้ำกรอง", "ph": 8.1, "hardness": 100.0, "tds": 391.0, "recorder": "กวาง"}, {"date": "2026-06-20", "company": "CROWN", "dept": "ขัดแต่งดินดำ", "point": "น้ำก๊อก", "desc": "น้ำบาดาล", "ph": 6.89, "hardness": 300.0, "tds": 602.0, "recorder": "ธี"}, {"date": "2026-06-20", "company": "CROWN", "dept": "ห้องน้ำลูกรอกไฟต่ำ", "point": "น้ำก๊อก", "desc": "น้ำบาดาล", "ph": 7.1, "hardness": 300.0, "tds": 573.0, "recorder": "ธี"}, {"date": "2026-06-22", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "แท๊งก์น้ำบาดาล", "desc": "น้ำบาดาล", "ph": 6.6, "hardness": null, "tds": 461.0, "recorder": "วิก"}, {"date": "2026-06-22", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "โรงกรองน้ำ", "desc": "น้ำกรอง", "ph": 7.7, "hardness": 5.0, "tds": 458.0, "recorder": "วิก"}, {"date": "2026-06-22", "company": "MAN", "dept": "ผลิตเคลือบ", "point": "แท๊งก์น้ำ", "desc": "น้ำ RO", "ph": 6.7, "hardness": null, "tds": 11.0, "recorder": "วิก"}, {"date": "2026-06-22", "company": "MAN", "dept": "ห้อง QC", "point": "ปลายท่อ", "desc": "น้ำ RO", "ph": 6.8, "hardness": null, "tds": 8.0, "recorder": "วิก"}, {"date": "2026-06-22", "company": "MAN", "dept": "ตีน้ำดิน rework", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.2, "hardness": null, "tds": 449.0, "recorder": "วิก"}, {"date": "2026-06-22", "company": "MAN", "dept": "ผลิตโมล", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 8.1, "hardness": null, "tds": 427.0, "recorder": "วิก"}, {"date": "2026-06-22", "company": "CROWN", "dept": "วิศวกรรม", "point": "น้ำก๊อก", "desc": "น้ำบาดาล", "ph": 7.41, "hardness": 300.0, "tds": 560.0, "recorder": "หนึ่ง"}, {"date": "2026-06-22", "company": "CPC", "dept": "QC", "point": "บ่อ 2", "desc": "น้ำกรอง", "ph": 8.2, "hardness": 170.0, "tds": 388.0, "recorder": "กวาง"}, {"date": "2026-06-22", "company": "CPC", "dept": "QC", "point": "บ่อ 3", "desc": "น้ำกรอง", "ph": 8.2, "hardness": 130.0, "tds": 389.0, "recorder": "กวาง"}, {"date": "2026-06-22", "company": "CROWN", "dept": "ห้องน้ำโรงอาหาร", "point": "น้ำก๊อก", "desc": "น้ำบาดาล", "ph": 7.03, "hardness": 300.0, "tds": 589.0, "recorder": "หนึ่ง"}, {"date": "2026-06-23", "company": "MAN", "dept": "ห้อง QC", "point": "ปลายท่อ RO", "desc": "น้ำ RO", "ph": 7.5, "hardness": 5.0, "tds": 9.0, "recorder": "วิก"}, {"date": "2026-06-23", "company": "MAN", "dept": "ผลิตเคลือบ", "point": "แท๊งก์น้ำ", "desc": "น้ำ RO", "ph": 7.3, "hardness": 5.0, "tds": 10.0, "recorder": "วิก"}, {"date": "2026-06-23", "company": "MAN", "dept": "ตีน้ำดิน rework", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.1, "hardness": 10.0, "tds": 461.0, "recorder": "วิก"}, {"date": "2026-06-23", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "แท๊งก์น้ำบาดาล", "desc": "น้ำบาดาล", "ph": 7.0, "hardness": null, "tds": 464.0, "recorder": "วิก"}, {"date": "2026-06-23", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "โรงกรองน้ำ", "desc": "น้ำกรอง", "ph": 7.4, "hardness": 5.0, "tds": 442.0, "recorder": "วิก"}, {"date": "2026-06-23", "company": "CROWN", "dept": "เตรียมดินแดง", "point": "ถังน้ำกรอง", "desc": "น้ำกรอง", "ph": 7.87, "hardness": 150.0, "tds": 475.0, "recorder": "ธี"}, {"date": "2026-06-23", "company": "MAN", "dept": "ผลิตโมล", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.9, "hardness": 20.0, "tds": 436.0, "recorder": "วิก"}, {"date": "2026-06-23", "company": "CROWN", "dept": "แม่พิมพ์", "point": "ถังน้ำกรอง", "desc": "น้ำกรอง", "ph": 7.67, "hardness": 5.0, "tds": 583.0, "recorder": "ธี"}, {"date": "2026-06-23", "company": "CPC", "dept": "QC", "point": "บ่อ 2", "desc": "น้ำกรอง", "ph": 8.3, "hardness": 160.0, "tds": 388.0, "recorder": "กวาง"}, {"date": "2026-06-23", "company": "CPC", "dept": "QC", "point": "บ่อ 3", "desc": "น้ำกรอง", "ph": 8.3, "hardness": 140.0, "tds": 389.0, "recorder": "กวาง"}, {"date": "2026-06-24", "company": "MAN", "dept": "ตีน้ำดิน rework", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.6, "hardness": 5.0, "tds": 463.0, "recorder": "วิก"}, {"date": "2026-06-24", "company": "MAN", "dept": "ห้อง QC", "point": "ปลายท่อ RO", "desc": "น้ำ RO", "ph": 7.5, "hardness": 5.0, "tds": 8.0, "recorder": "วิก"}, {"date": "2026-06-24", "company": "MAN", "dept": "ผลิตเคลือบ", "point": "แท๊งก์น้ำ", "desc": "น้ำ RO", "ph": 7.7, "hardness": 5.0, "tds": 10.0, "recorder": "วิก"}, {"date": "2026-06-24", "company": "CPC", "dept": "QC", "point": "บ่อ 2", "desc": "น้ำกรอง", "ph": 8.1, "hardness": 160.0, "tds": 389.0, "recorder": "กวาง"}, {"date": "2026-06-24", "company": "CPC", "dept": "QC", "point": "บ่อ 3", "desc": "น้ำกรอง", "ph": 8.2, "hardness": 140.0, "tds": 387.0, "recorder": "กวาง"}, {"date": "2026-06-24", "company": "MAN", "dept": "ผลิตโมล", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.4, "hardness": 10.0, "tds": 453.0, "recorder": "วิก"}, {"date": "2026-06-24", "company": "CROWN", "dept": "รูปลอกไฟสูง", "point": "ก๊อกน้ำติดรูปลอก", "desc": "น้ำ RO", "ph": 7.19, "hardness": 0.5, "tds": 17.0, "recorder": "หมวย"}, {"date": "2026-06-25", "company": "MAN", "dept": "ห้อง QC", "point": "ปลายท่อ RO", "desc": "น้ำ RO", "ph": 7.1, "hardness": 5.0, "tds": 8.0, "recorder": "เจมส์"}, {"date": "2026-06-25", "company": "MAN", "dept": "ผลิตเคลือบ", "point": "แท๊งก์น้ำ", "desc": "น้ำ RO", "ph": 7.7, "hardness": 5.0, "tds": 10.0, "recorder": "เจมส์"}, {"date": "2026-06-25", "company": "MAN", "dept": "ตีน้ำดิน rework", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.1, "hardness": 10.0, "tds": 455.0, "recorder": "เจมส์"}, {"date": "2026-06-25", "company": "CPC", "dept": "QC", "point": "บ่อ 2", "desc": "น้ำกรอง", "ph": 8.1, "hardness": 130.0, "tds": 387.0, "recorder": "กวาง"}, {"date": "2026-06-25", "company": "CPC", "dept": "QC", "point": "บ่อ 3", "desc": "น้ำกรอง", "ph": 8.0, "hardness": 120.0, "tds": 388.0, "recorder": "กวาง"}, {"date": "2026-06-25", "company": "CROWN", "dept": "CPH", "point": "ห้องรล้างบล็อก", "desc": "น้ำบาดาล", "ph": 6.96, "hardness": 300.0, "tds": 484.0, "recorder": "ธี"}, {"date": "2026-06-25", "company": "CROWN", "dept": "CPH", "point": "ห้องล้างบล็อก", "desc": "น้ำ RO", "ph": 7.42, "hardness": 5.0, "tds": 53.0, "recorder": "ธี"}, {"date": "2026-06-25", "company": "MAN", "dept": "ผลิตโมล", "point": "แท๊งก์น้ำ", "desc": "น้ำกรอง", "ph": 7.7, "hardness": 20.0, "tds": 404.0, "recorder": "เจมส์"}, {"date": "2026-06-25", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "แท๊งก์น้ำบาดาล", "desc": "น้ำบาดาล", "ph": 7.2, "hardness": 300.0, "tds": 468.0, "recorder": "วิก"}, {"date": "2026-06-25", "company": "MAN", "dept": "โรงผลิตน้ำ", "point": "โรงกรองน้ำ", "desc": "น้ำกรอง", "ph": 7.5, "hardness": 5.0, "tds": 463.0, "recorder": "วิก"}];
+
+// Set header date
+document.getElementById('header-date').textContent = 
+  'อัปเดตล่าสุด: ' + new Date().toLocaleDateString('th-TH', {year:'numeric',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit'});
+
+// Populate filter dropdowns
+function populateFilters(data) {
+  const companies = [...new Set(data.map(r=>r.company).filter(Boolean))].sort();
+  const depts = [...new Set(data.map(r=>r.dept).filter(Boolean))].sort();
+  const descs = [...new Set(data.map(r=>r.desc).filter(Boolean))].sort();
+  
+  const cSel = document.getElementById('filter-company');
+  const dSel = document.getElementById('filter-dept');
+  const tSel = document.getElementById('filter-desc');
+  
+  companies.forEach(v => { const o=document.createElement('option'); o.value=o.textContent=v; cSel.appendChild(o); });
+  depts.forEach(v => { const o=document.createElement('option'); o.value=o.textContent=v; dSel.appendChild(o); });
+  descs.forEach(v => { const o=document.createElement('option'); o.value=o.textContent=v; tSel.appendChild(o); });
+}
+populateFilters(RAW_DATA);
+
+function getFiltered() {
+  const c = document.getElementById('filter-company').value;
+  const d = document.getElementById('filter-dept').value;
+  const t = document.getElementById('filter-desc').value;
+  return RAW_DATA.filter(r =>
+    (!c || r.company === c) &&
+    (!d || r.dept === d) &&
+    (!t || r.desc === t)
+  );
+}
+
+function phStatus(v) {
+  if (v === null || v === undefined) return 'na';
+  return (v >= 6 && v <= 8) ? 'pass' : 'fail';
+}
+function tdsStatus(v) {
+  if (v === null || v === undefined) return 'na';
+  return v < 500 ? 'pass' : 'fail';
+}
+function hardStatus(v) {
+  if (v === null || v === undefined) return 'na';
+  return v < 200 ? 'pass' : 'fail';
+}
+function badgeHtml(status) {
+  const labels = {pass:'ผ่าน', fail:'ไม่ผ่าน', na:'N/A'};
+  return `<span class="badge ${status}">${labels[status]}</span>`;
+}
+
+// Charts
+let phChart, tdsChart, hardChart, companyChart, phDonutChart;
+
+function buildCards(data) {
+  const total = data.length;
+  const phPass = data.filter(r=>phStatus(r.ph)==='pass').length;
+  const phFail = data.filter(r=>phStatus(r.ph)==='fail').length;
+  const tdsPass = data.filter(r=>tdsStatus(r.tds)==='pass').length;
+  const tdsFail = data.filter(r=>tdsStatus(r.tds)==='fail').length;
+  const hardFail = data.filter(r=>hardStatus(r.hardness)==='fail').length;
+  
+  document.getElementById('cards').innerHTML = `
+    <div class="card blue"><div class="card-value">${total}</div><div class="card-label">บันทึกทั้งหมด</div></div>
+    <div class="card green"><div class="card-value">${phPass}</div><div class="card-label">pH ผ่านเกณฑ์</div></div>
+    <div class="card red"><div class="card-value">${phFail}</div><div class="card-label">pH ไม่ผ่านเกณฑ์</div></div>
+    <div class="card green"><div class="card-value">${tdsPass}</div><div class="card-label">TDS ผ่านเกณฑ์</div></div>
+    <div class="card red"><div class="card-value">${tdsFail}</div><div class="card-label">TDS เกินเกณฑ์</div></div>
+    <div class="card orange"><div class="card-value">${hardFail}</div><div class="card-label">Hardness เกินเกณฑ์</div></div>
+  `;
+}
+
+function buildPhChart(data) {
+  // Sort by date
+  const sorted = [...data].filter(r=>r.ph!==null).sort((a,b)=>a.date.localeCompare(b.date));
+  const labels = sorted.map(r=>r.date.slice(5));  // MM-DD
+  const values = sorted.map(r=>r.ph);
+  const colors = sorted.map(r=>phStatus(r.ph)==='pass'?'#38a169':'#e53e3e');
+  
+  if(phChart) phChart.destroy();
+  const ctx = document.getElementById('phChart').getContext('2d');
+  phChart = new Chart(ctx, {
+    type:'line',
+    data:{
+      labels,
+      datasets:[{
+        label:'pH',
+        data:values,
+        borderColor:'#3182ce',
+        backgroundColor:'rgba(49,130,206,0.08)',
+        pointBackgroundColor:colors,
+        pointBorderColor:colors,
+        pointRadius:5,
+        tension:0.3,
+        fill:true
+      }]
+    },
+    options:{
+      responsive:true,
+      plugins:{legend:{display:false}},
+      scales:{
+        y:{min:4,max:9.5,grid:{color:'#e2e8f0'},
+          ticks:{color:'#4a5568'},
+          title:{display:true,text:'pH'}},
+        x:{grid:{color:'#e2e8f0'},ticks:{color:'#4a5568',maxRotation:45}}
+      },
+      annotation:{
+        annotations:{
+          line1:{type:'line',yMin:6,yMax:6,borderColor:'rgba(229,62,62,0.5)',borderWidth:1,borderDash:[5,5]},
+          line2:{type:'line',yMin:8,yMax:8,borderColor:'rgba(229,62,62,0.5)',borderWidth:1,borderDash:[5,5]}
+        }
+      }
+    }
+  });
+}
+
+function buildTdsChart(data) {
+  const items = [...data].filter(r=>r.tds!==null).sort((a,b)=>a.date.localeCompare(b.date));
+  const labels = items.map(r=>r.date.slice(5)+' '+r.company);
+  const values = items.map(r=>r.tds);
+  const colors = items.map(r=>tdsStatus(r.tds)==='pass'?'rgba(56,161,105,0.8)':'rgba(229,62,62,0.8)');
+  
+  if(tdsChart) tdsChart.destroy();
+  const ctx = document.getElementById('tdsChart').getContext('2d');
+  tdsChart = new Chart(ctx, {
+    type:'bar',
+    data:{labels,datasets:[{label:'TDS (mg/L)',data:values,backgroundColor:colors,borderRadius:3}]},
+    options:{
+      responsive:true,
+      plugins:{legend:{display:false}},
+      scales:{
+        y:{grid:{color:'#e2e8f0'},ticks:{color:'#4a5568'},title:{display:true,text:'TDS (mg/L)'}},
+        x:{ticks:{color:'#4a5568',maxRotation:60,font:{size:9}}}
+      }
+    }
+  });
+}
+
+function buildHardChart(data) {
+  const items = [...data].filter(r=>r.hardness!==null).sort((a,b)=>a.date.localeCompare(b.date));
+  const labels = items.map(r=>r.date.slice(5)+' '+r.company);
+  const values = items.map(r=>r.hardness);
+  const colors = items.map(r=>hardStatus(r.hardness)==='pass'?'rgba(128,90,213,0.8)':'rgba(229,62,62,0.8)');
+  
+  if(hardChart) hardChart.destroy();
+  const ctx = document.getElementById('hardChart').getContext('2d');
+  hardChart = new Chart(ctx, {
+    type:'bar',
+    data:{labels,datasets:[{label:'Hardness (mg/L)',data:values,backgroundColor:colors,borderRadius:3}]},
+    options:{
+      responsive:true,
+      plugins:{legend:{display:false}},
+      scales:{
+        y:{grid:{color:'#e2e8f0'},ticks:{color:'#4a5568'},title:{display:true,text:'Hardness (mg/L)'}},
+        x:{ticks:{color:'#4a5568',maxRotation:60,font:{size:9}}}
+      }
+    }
+  });
+}
+
+function buildCompanyChart(data) {
+  const counts = {};
+  data.forEach(r=>{ counts[r.company]=(counts[r.company]||0)+1; });
+  const labels = Object.keys(counts);
+  const values = labels.map(k=>counts[k]);
+  const colors = ['#3182ce','#38a169','#805ad5','#dd6b20','#e53e3e'];
+  
+  if(companyChart) companyChart.destroy();
+  const ctx = document.getElementById('companyChart').getContext('2d');
+  companyChart = new Chart(ctx, {
+    type:'doughnut',
+    data:{labels,datasets:[{data:values,backgroundColor:colors.slice(0,labels.length),borderWidth:2}]},
+    options:{responsive:true,plugins:{legend:{position:'bottom',labels:{padding:12,font:{size:11}}}}}
+  });
+}
+
+function buildPhDonut(data) {
+  const pass = data.filter(r=>phStatus(r.ph)==='pass').length;
+  const fail = data.filter(r=>phStatus(r.ph)==='fail').length;
+  const nodata = data.filter(r=>phStatus(r.ph)==='na').length;
+  
+  if(phDonutChart) phDonutChart.destroy();
+  const ctx = document.getElementById('phDonutChart').getContext('2d');
+  phDonutChart = new Chart(ctx, {
+    type:'doughnut',
+    data:{
+      labels:['ผ่านเกณฑ์','ไม่ผ่านเกณฑ์','ไม่มีข้อมูล'],
+      datasets:[{data:[pass,fail,nodata],backgroundColor:['#38a169','#e53e3e','#a0aec0'],borderWidth:2}]
+    },
+    options:{responsive:true,plugins:{legend:{position:'bottom',labels:{padding:12,font:{size:11}}}}}
+  });
+}
+
+function buildTable(data) {
+  const sorted = [...data].sort((a,b)=>a.date.localeCompare(b.date));
+  document.getElementById('record-count-table').textContent = `แสดง ${sorted.length} รายการ`;
+  const tbody = document.getElementById('table-body');
+  tbody.innerHTML = sorted.map(r=>{
+    const phs = phStatus(r.ph), tdss = tdsStatus(r.tds), hs = hardStatus(r.hardness);
+    return `<tr>
+      <td>${r.date}</td>
+      <td>${r.company}</td>
+      <td>${r.dept}</td>
+      <td>${r.point}</td>
+      <td>${r.desc}</td>
+      <td class="${phs==='fail'?'val-fail':'val-pass'}">${r.ph !== null ? r.ph : '-'}</td>
+      <td>${badgeHtml(phs)}</td>
+      <td class="${hs==='fail'?'val-fail':'val-pass'}">${r.hardness !== null ? r.hardness : '-'}</td>
+      <td>${badgeHtml(hs)}</td>
+      <td class="${tdss==='fail'?'val-fail':'val-pass'}">${r.tds !== null ? r.tds : '-'}</td>
+      <td>${badgeHtml(tdss)}</td>
+      <td>${r.recorder}</td>
+    </tr>`;
+  }).join('');
+}
+
+function render() {
+  const data = getFiltered();
+  document.getElementById('record-count').textContent = `${data.length} รายการที่กรอง`;
+  buildCards(data);
+  buildPhChart(data);
+  buildTdsChart(data);
+  buildHardChart(data);
+  buildCompanyChart(data);
+  buildPhDonut(data);
+  buildTable(data);
+}
+
+function applyFilters() { render(); }
+function resetFilters() {
+  document.getElementById('filter-company').value='';
+  document.getElementById('filter-dept').value='';
+  document.getElementById('filter-desc').value='';
+  render();
+}
+
+render();
+</script>
+</body>
+</html>
